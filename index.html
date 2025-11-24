@@ -3,44 +3,78 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>ফ্রি TTS জেনারেটর</title>
+    <title>ফ্রি TTS জেনারেটর (ভয়েস সিলেক্টর সহ)</title>
     <style>
-        /* এই অংশটি ওয়েবসাইটের ডিজাইন ঠিক করবে */
-        body { font-family: Arial, sans-serif; padding: 20px; max-width: 800px; margin: auto; }
+        /* ডিজাইন */
+        body { font-family: Arial, sans-serif; padding: 20px; max-width: 800px; margin: auto; background-color: #f4f4f9; }
         h1 { text-align: center; color: #333; }
-        textarea { width: 100%; height: 200px; margin-bottom: 15px; padding: 10px; border: 1px solid #ccc; border-radius: 5px; box-sizing: border-box; }
-        label { display: block; margin-top: 10px; font-weight: bold; }
-        input[type="range"] { width: 100%; margin: 5px 0 15px 0; }
-        button { background-color: #007bff; color: white; padding: 10px 15px; border: none; border-radius: 5px; cursor: pointer; font-size: 16px; }
+        textarea { width: 100%; height: 200px; margin-bottom: 15px; padding: 10px; border: 1px solid #ccc; border-radius: 5px; box-sizing: border-box; font-size: 16px; }
+        label { display: block; margin-top: 15px; font-weight: bold; color: #555; }
+        input[type="range"], #voice-select { width: 100%; padding: 8px; margin: 5px 0 15px 0; border: 1px solid #ddd; border-radius: 4px; box-sizing: border-box; }
+        button { background-color: #007bff; color: white; padding: 10px 15px; border: none; border-radius: 5px; cursor: pointer; font-size: 16px; margin-right: 10px; transition: background-color 0.3s; }
         button:hover { background-color: #0056b3; }
-        .status-message { margin-top: 20px; padding: 10px; border-radius: 5px; }
+        .status-message { margin-top: 25px; padding: 15px; border-radius: 5px; background-color: #fff3cd; color: #856404; border: 1px solid #ffeeba; }
         .speaking { background-color: #d4edda; color: #155724; border: 1px solid #c3e6cb; }
     </style>
 </head>
 <body>
     <h1>বিনামূল্যে টেক্সট-টু-ভয়েস জেনারেটর (TTS)</h1>
-
+    
     <textarea id="text-input" placeholder="আপনার দীর্ঘ টেক্সট এখানে লিখুন (বাংলা বা ইংরেজি)..."></textarea>
+    
+    <div>
+        <label for="voice-select">ভয়েস নির্বাচন (Vocal Model):</label>
+        <select id="voice-select"></select>
+    </div>
 
     <div>
         <label for="rate">স্পিড / গতি (Rate): <span id="rate-value">1.0</span></label>
         <input type="range" id="rate" min="0.5" max="2" value="1" step="0.1" oninput="document.getElementById('rate-value').textContent = this.value">
     </div>
-
+    
     <div>
         <label for="pitch">পিচ / স্বর (Pitch): <span id="pitch-value">1.0</span></label>
         <input type="range" id="pitch" min="0" max="2" value="1" step="0.1" oninput="document.getElementById('pitch-value').textContent = this.value">
     </div>
-
+    
     <button id="speak-button" onclick="speakText()">ভয়েস তৈরি ও প্লে করুন</button>
     <button id="stop-button" onclick="stopText()" style="background-color: #dc3545; display: none;">থামান</button>
-
+    
     <div id="status" class="status-message">⚠️ **গুরুত্বপূর্ণ নোট:** প্লে শুরু হলে ব্রাউজারটি বন্ধ করবেন না এবং পুরো অডিও শেষ হওয়া পর্যন্ত অপেক্ষা করুন। রেকর্ডের জন্য অডিও রেকর্ডার ব্যবহার করুন।</div>
 
     <script>
-        /* এই অংশটি TTS এর কাজ (ভয়েস তৈরি) করবে */
         let isSpeaking = false;
+        const voiceSelect = document.getElementById('voice-select');
 
+        // ফাংশন ১: ভয়েস তালিকা লোড করা
+        function populateVoiceList() {
+            const voices = window.speechSynthesis.getVoices();
+            voiceSelect.innerHTML = ''; // তালিকা পরিষ্কার করুন
+
+            voices.forEach((voice, i) => {
+                const option = document.createElement('option');
+                option.textContent = `${voice.name} (${voice.lang})`;
+
+                if(voice.default) {
+                    option.textContent += ' — ডিফল্ট';
+                }
+
+                option.setAttribute('data-lang', voice.lang);
+                option.setAttribute('data-name', voice.name);
+                voiceSelect.appendChild(option);
+            });
+        }
+
+        // ব্রাউজার যখন ভয়েস লোড করবে তখন এই ফাংশনটি চলবে
+        if ('speechSynthesis' in window) {
+            populateVoiceList();
+            if (window.speechSynthesis.onvoiceschanged !== undefined) {
+                window.speechSynthesis.onvoiceschanged = populateVoiceList;
+            }
+        }
+
+
+        // ফাংশন ২: speakText (আপডেট করা)
         function speakText() {
             if ('speechSynthesis' in window) {
                 if (window.speechSynthesis.speaking) {
@@ -52,34 +86,33 @@
                     alert('দয়া করে কিছু টেক্সট লিখুন।');
                     return;
                 }
-
+                
                 const rate = parseFloat(document.getElementById('rate').value);
                 const pitch = parseFloat(document.getElementById('pitch').value);
-
+                
                 const utterance = new SpeechSynthesisUtterance(text);
+                
+                // ভয়েস নির্বাচন করা
+                const selectedOption = voiceSelect.selectedOptions[0].getAttribute('data-name');
+                const voices = window.speechSynthesis.getVoices();
+                utterance.voice = voices.find(voice => voice.name === selectedOption);
 
                 // পিচ এবং স্পিড সেট করা
                 utterance.rate = rate; 
                 utterance.pitch = pitch; 
-
-                // বাংলা ভয়েস সেট করার চেষ্টা (ব্রাউজার সমর্থন করলে)
-                const voices = window.speechSynthesis.getVoices();
-                const banglaVoice = voices.find(voice => voice.lang === 'bn-IN' || voice.name.includes('Bangla'));
-                if (banglaVoice) {
-                    utterance.voice = banglaVoice;
-                }
-
+                
+                
                 // স্ট্যাটাস এবং বাটন আপডেট করা
                 document.getElementById('status').textContent = '🔊 ভয়েস তৈরি হচ্ছে... দয়া করে অপেক্ষা করুন।';
                 document.getElementById('status').classList.add('speaking');
                 document.getElementById('speak-button').style.display = 'none';
                 document.getElementById('stop-button').style.display = 'inline-block';
-
+                
                 utterance.onstart = () => {
                     isSpeaking = true;
                     document.getElementById('status').textContent = '🎙️ ভয়েস প্লে হচ্ছে... পুরো অডিওটি রেকর্ড করা শুরু করুন।';
                 };
-
+                
                 utterance.onend = () => {
                     isSpeaking = false;
                     document.getElementById('status').textContent = '✅ অডিও প্লে সম্পন্ন হয়েছে।';
@@ -94,7 +127,7 @@
                      document.getElementById('speak-button').style.display = 'inline-block';
                      document.getElementById('stop-button').style.display = 'none';
                 };
-
+                
                 window.speechSynthesis.speak(utterance);
             } else {
                 document.getElementById('status').textContent = '❌ দুঃখিত, আপনার ব্রাউজার এই ফিচার সমর্থন করে না। Google Chrome বা Microsoft Edge ব্যবহার করুন।';
